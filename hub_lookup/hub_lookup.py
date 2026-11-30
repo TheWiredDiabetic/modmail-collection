@@ -46,6 +46,55 @@ class UserHubLookup(commands.Cog):
         # Retrieve the latest version of the message.
         message = await channel.fetch_message(message.id)
 
+        # Preserve existing embeds, excluding previous lookup results.
+        embeds = [
+            existing
+            for existing in message.embeds
+            if existing.title not in (
+                "Hub Lookup",
+                "Hub Lookup Failed",
+                "Additional User Information"
+            )
+        ]
+
+        # Check Discord's embed limit.
+        if len(embeds) >= 10:
+            l.warning(
+                f"Embed limit on thread {thread.id} reached"
+            )
+
+            await channel.send(embed=embed)
+            return
+
+        # Append the new lookup result.
+        embeds.append(embed)
+
+        # Update the original Modmail message.
+        await message.edit(embeds=embeds)
+
+        l.info(
+            f"Successfully attached hub lookup to {thread.id}"
+        )
+        channel = thread.channel
+
+        if channel is None:
+            l.warning("Thread channel is unavailable.")
+            return
+
+        # Retrieve the original Modmail information message.
+        message = await thread.get_genesis_message()
+
+        if message is None:
+            l.warning(
+                f"Genesis message not found for {thread.id}"
+            )
+
+            await channel.send(embed=embed)
+            return
+
+        # Retrieve the latest version of the message.
+        message = await channel.fetch_message(message.id)
+
         # Preserve the existing embeds.
         embeds = list(message.embeds)
 
