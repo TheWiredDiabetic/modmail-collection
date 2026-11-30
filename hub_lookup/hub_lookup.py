@@ -71,7 +71,7 @@ class UserHubLookup(commands.Cog):
             l.warning("Thread channel is unavailable.")
             return
 
-        message = thread.genesis_message
+        message = await thread.get_genesis_message()
 
         # Attempt to locate the original message manually
         if message is None:
