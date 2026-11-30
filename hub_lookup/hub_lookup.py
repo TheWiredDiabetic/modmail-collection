@@ -71,7 +71,7 @@ class UserHubLookup(commands.Cog):
             l.warning("Thread channel is unavailable.")
             return
 
-        message = await thread.get_genesis_message()
+        message = thread.genesis_message
 
         # Attempt to locate the original message manually
         if message is None:
@@ -101,7 +101,15 @@ class UserHubLookup(commands.Cog):
 
         # Retrieve the latest version of the message
         message = await channel.fetch_message(message.id)
-        embeds = list(message.embeds)
+        embeds = [
+            existing
+            for existing in message.embeds
+            if existing.title not in (
+                "Hub Lookup",
+                "Hub Lookup Failed",
+                "Additional User Information"
+            )          
+        ]
 
         if len(embeds) >= 10:
             l.warning(
@@ -123,6 +131,7 @@ class UserHubLookup(commands.Cog):
         category,
         initial_message
     ):
+        l.info(f"on_thread_ready triggered for {thread.id}")
         user_id = thread.id
 
         l.info(f"Looking up hub information for {user_id}")
