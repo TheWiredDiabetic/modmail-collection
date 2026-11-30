@@ -32,6 +32,45 @@ class UserHubLookup(commands.Cog):
             l.warning("Thread channel is unavailable.")
             return
 
+        # Retrieve the original Modmail information message.
+        message = await thread.get_genesis_message()
+
+        if message is None:
+            l.warning(
+                f"Genesis message not found for {thread.id}"
+            )
+
+            await channel.send(embed=embed)
+            return
+
+        # Retrieve the latest version of the message.
+        message = await channel.fetch_message(message.id)
+
+        # Preserve the existing embeds.
+        embeds = list(message.embeds)
+
+        if len(embeds) >= 10:
+            l.warning(
+                f"Embed limit on thread {thread.id} reached"
+            )
+
+            await channel.send(embed=embed)
+            return
+
+        # Append our custom embed.
+        embeds.append(embed)
+
+        await message.edit(embeds=embeds)
+
+        l.info(
+            f"Successfully attached hub lookup to {thread.id}"
+        )
+        channel = thread.channel
+
+        if channel is None:
+            l.warning("Thread channel is unavailable.")
+            return
+
         message = thread.genesis_message
 
         # Attempt to locate the original message manually
