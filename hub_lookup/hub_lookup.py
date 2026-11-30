@@ -1,21 +1,19 @@
 import discord
 import logging
-from discord.ext import commands
-
-# temporary
 import random
+
+from discord.ext import commands
 
 l = logging.getLogger(__name__)
 
+
 class UserHubLookup(commands.Cog):
-    
-    # define bot first and fore-most to prevent 'problems' later...
+
     def __init__(self, bot):
         self.bot = bot
-        
+
+    # Temporary API simulation
     async def query_user(self, user_id: int):
-        # choose a random number, if even return data if odd return nothing
-        # this is for the sake of demonstrating a api call
         if random.randint(0, 1) == 0:
             return {
                 "user_id": user_id,
@@ -23,82 +21,143 @@ class UserHubLookup(commands.Cog):
                 "warnings": 0,
                 "records": 2
             }
-        else: 
-            return None
+
+        return None
+
+    # Append an embed to the original Modmail message
+    async def attach_embed(self, thread, embed):
+        channel = thread.channel
+
+        if channel is None:
+            l.warning("Thread channel is unavailable.")
+            return
+
+        message = thread.genesis_message
+
+        # Attempt to locate the original message manually
+        if message is None:
+            async for msg in channel.history(
+                limit=20,
+                oldest_first=True
+            ):
+                if msg.author.id != self.bot.user.id:
+                    continue
+
+                if any(
+                    e.footer
+                    and e.footer.text
+                    and str(thread.id) in e.footer.text
+                    for e in msg.embeds
+                ):
+                    message = msg
+                    break
+
+        # Fall back to a separate message
+        if message is None:
+            l.warning(
+                f"Genesis message not found for {thread.id}"
+            )
+            await channel.send(embed=embed)
+            return
+
+        # Retrieve the latest version of the message
+        message = await channel.fetch_message(message.id)
+        embeds = list(message.embeds)
+
+        if len(embeds) >= 10:
+            l.warning(
+                f"Embed limit on thread {thread.id} reached"
+            )
+            await channel.send(embed=embed)
+            return
+
+        embeds.append(embed)
+
+        await message.edit(embeds=embeds)
+
+    # Trigger when a Modmail ticket is ready
     @commands.Cog.listener()
     async def on_thread_ready(
         self,
         thread,
         creator,
         category,
-        inital_message
+        initial_message
     ):
+        user_id = thread.id
+
+        l.info(f"Looking up hub information for {user_id}")
+
         try:
-            user_id = thread.id
             data = await self.query_user(user_id)
+
             if not data:
                 reply = discord.Embed(
-                    description=f"I couldn't find any owned hub(s) for <@{user_id}>.",
-                    colour=discord.Colour.red()
+                    title="Hub Lookup",
+                    description=(
+                        f"I couldn't find any owned hub(s) "
+                        f"for <@{user_id}>."
+                    ),
+                    colour=discord.Colour.orange()
                 )
-                await thread.send(embed=reply)
-                return
-            
+
+            else:
+                reply = discord.Embed(
+                    title="Additional User Information",
+                    colour=discord.Colour.green()
+                )
+
+                reply.add_field(
+                    name="Username",
+                    value=data["username"],
+                    inline=True
+                )
+
+                reply.add_field(
+                    name="User ID",
+                    value=str(data["user_id"]),
+                    inline=True
+                )
+
+                reply.add_field(
+                    name="Warnings",
+                    value=str(data["warnings"]),
+                    inline=True
+                )
+
+                reply.add_field(
+                    name="Previous Records",
+                    value=str(data["records"]),
+                    inline=True
+                )
+
+                reply.set_footer(
+                    text="Retrieved from external database"
+                )
+
+        except Exception:
+            l.exception(
+                f"An error occurred looking up {user_id}"
+            )
+
             reply = discord.Embed(
-                title="Additional User Information",
-                colour=discord.Colour.green()
-            )
-
-            reply.add_field(
-                name="Account Status",
-                value=data["status"],
-                inline=True
-            )
-
-            reply.add_field(
-                name="Linked Account",
-                value=data["linked_account"],
-                inline=True
-            )
-
-            reply.add_field(
-                name="Warnings",
-                value=str(data["warnings"]),
-                inline=True
-            )
-
-            reply.add_field(
-                name="Previous Records",
-                value=str(data["records"]),
-                inline=True
-            )
-
-            reply.set_footer(
-                text="Retrieved from external database"
-            )
-
-            message = thread.genesis_message
-            message = await thread.channel.fetch_message(
-                message.id
-            )
-            embeds = list(message.embeds)
-            
-            if len(embeds) >= 10:
-                l.warning(f"Embed limit on thread {thread.id} reached")
-                return
-
-            embeds.append(reply)
-            await message.edit(embeds=embeds)
-        except Exception as e:
-            l.exception(f"An error occured looking up recipent: {e}")
-            # should the bot reply if it fails to lookup the user? maybe not, but for now it will
-            reply = discord.Embed(
-                description=f"I wasn't able to lookup the user due to an error!",
+                title="Hub Lookup Failed",
+                description=(
+                    "I wasn't able to look up the user "
+                    "due to an internal error."
+                ),
                 colour=discord.Colour.red()
             )
-  
-# init cog!          
+
+        try:
+            await self.attach_embed(thread, reply)
+
+        except Exception:
+            l.exception(
+                f"Failed to attach embed to thread {user_id}"
+            )
+
+
+# Initialise cog
 async def setup(bot):
     await bot.add_cog(UserHubLookup(bot))
-            
-            
